@@ -103,7 +103,10 @@ sources:
     assert stats2["new_documents"] == 0
 
 
-def test_drive_export_writes_all_tabs():
+def test_drive_export_writes_all_tabs(monkeypatch):
+    # never touch the real sheet, even when CI has the Google secrets
+    monkeypatch.delenv("GDRIVE_SERVICE_ACCOUNT_JSON", raising=False)
+    monkeypatch.delenv("GDRIVE_SHEET_ID", raising=False)
     from lead_engine import gdrive
 
     class FakeWriter:
