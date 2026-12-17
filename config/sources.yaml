@@ -23,7 +23,7 @@ sources:
     verified: true
 
   - id: oc-city-newburgh-pb
-    municipality: Newburgh
+    municipality: City of Newburgh
     muni_type: City
     board: Planning Board
     adapter: civicplus_agendacenter
@@ -32,7 +32,7 @@ sources:
     verified: true
 
   - id: oc-city-middletown-pb
-    municipality: Middletown
+    municipality: City of Middletown
     muni_type: City
     board: Planning Board
     adapter: civicplus_agendacenter
@@ -40,7 +40,7 @@ sources:
     verified: true
 
   - id: oc-town-newburgh-pb
-    municipality: Newburgh
+    municipality: Town of Newburgh
     muni_type: Town
     board: Planning Board
     adapter: link_list
@@ -49,7 +49,7 @@ sources:
     verified: false
 
   - id: oc-town-wallkill-pb
-    municipality: Wallkill
+    municipality: Town of Wallkill
     muni_type: Town
     board: Planning Board
     adapter: link_list
@@ -58,7 +58,7 @@ sources:
     verified: true
 
   - id: oc-town-goshen-pb-projects
-    municipality: Goshen
+    municipality: Town of Goshen
     muni_type: Town
     board: Planning Board (current projects)
     adapter: link_list
@@ -67,7 +67,7 @@ sources:
     verified: true
 
   - id: oc-village-monroe-pb
-    municipality: Monroe
+    municipality: Village of Monroe
     muni_type: Village
     board: Planning Board
     adapter: link_list
@@ -76,7 +76,7 @@ sources:
     verified: true
 
   - id: oc-town-montgomery-pb
-    municipality: Montgomery
+    municipality: Town of Montgomery
     muni_type: Town
     board: Planning Board
     adapter: link_list
