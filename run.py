@@ -38,12 +38,15 @@ def main():
         open(f"{a.out}.html", "w").write(page)
         open(f"{a.out}.csv", "w").write(csv_text)
         print(f"wrote {a.out}.html and {a.out}.csv")
-        if a.email:
-            print(digest.send(page, csv_text))
         if not a.dry_run:
             from datetime import date
             print(gdrive.sync(store, run_type="weekly digest", weekly_csv=csv_text,
                               week_label=date.today().isoformat()))
+        if a.email:
+            try:
+                print(digest.send(page, csv_text))
+            except Exception as exc:  # a mail problem never loses the digest; Drive already has it
+                print(f"digest email FAILED: {exc}")
 
 
 if __name__ == "__main__":
