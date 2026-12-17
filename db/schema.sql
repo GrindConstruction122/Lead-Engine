@@ -75,3 +75,10 @@ create table if not exists project_events (
   evidence      text,                        -- short quote from the document
   unique (project_id, document_id)
 );
+
+-- Lock every table: only the service-role key (server side) can read or write.
+-- A client dashboard gets its own read-only policies later.
+alter table sources        enable row level security;
+alter table documents      enable row level security;
+alter table projects       enable row level security;
+alter table project_events enable row level security;
