@@ -1,0 +1,103 @@
+"""Offline tests — no network, no API keys."""
+from datetime import date
+
+from lead_engine import collectors, pipeline
+from lead_engine.collectors import DocRef, guess_date, parse_agendacenter, parse_link_list, parse_sam
+from lead_engine.scoring import score
+from lead_engine.store import MemoryStore, dedupe_key, merge_project
+
+WALLKILL_HTML = """
+<h3>Planning Board Notices</h3>
+<a href="/documents/pb/12-16-2026-PBM-Revised-Agenda.pdf">12 16 2026 PBM Revised Agenda</a>
+<a href="/documents/pb/TRC-12-2-2026.pdf">TRC 12-2-2026</a>
+<a href="/documents/pb/ROA-11-23-26.pdf">ROA 11-23-26</a>
+<h3>Leaf collection</h3><a href="/leaf.html">Leaf schedule</a>
+"""
+
+AGENDACENTER_HTML = """
+<div><h2>City Council</h2><a href="/AgendaCenter/ViewFile/Agenda/_12102026-900">Agenda</a></div>
+<div><h2>Planning Board</h2>
+ <a href="/AgendaCenter/ViewFile/Agenda/_12152026-1001">Agenda</a>
+ <a href="/AgendaCenter/ViewFile/Minutes/_11172026-990">Minutes</a></div>
+"""
+
+
+def test_link_list_filters_and_dates():
+    refs = parse_link_list(WALLKILL_HTML, "https://www.townofwallkill.gov/", r"(?i)(pbm|roa|trc|planning)")
+    assert len(refs) == 3
+    agenda = refs[0]
+    assert agenda.url == "https://www.townofwallkill.gov/documents/pb/12-16-2026-PBM-Revised-Agenda.pdf"
+    assert agenda.doc_type == "agenda"
+    assert agenda.meeting_date == date(2026, 12, 16)
+    assert refs[2].doc_type == "resolution" and refs[2].meeting_date == date(2026, 11, 23)
+
+
+def test_agendacenter_keeps_only_planning_board():
+    refs = parse_agendacenter(AGENDACENTER_HTML, "https://www.cityofnewburgh-ny.gov/AgendaCenter", "Planning Board")
+    assert [r.doc_type for r in refs] == ["agenda", "minutes"]
+    assert refs[0].meeting_date == date(2026, 12, 15)
+
+
+def test_guess_date_formats():
+    assert guess_date("PB-Minutes-10-27-2026.pdf") == date(2026, 10, 27)
+    assert guess_date("pb_ag_12_9_26.pdf") == date(2026, 12, 9)
+    assert guess_date("nothing here") is None
+
+
+def test_sam_parse_filters_naics():
+    payload = {"opportunitiesData": [
+        {"noticeId": "a1", "title": "Main Gate Canopy", "naicsCode": "236220", "postedDate": "2026-12-15",
+         "uiLink": "https://sam.gov/opp/a1/view"},
+        {"noticeId": "b2", "title": "Office supplies", "naicsCode": "424120", "postedDate": "2026-12-15"}]}
+    refs = parse_sam(payload, {"naics": ["236220"]})
+    assert len(refs) == 1 and refs[0].doc_type == "bid" and refs[0].meeting_date == date(2026, 12, 15)
+
+
+def test_scoring_ranks_target_work_above_small_and_huge():
+    target = score({"name": "Retail pad", "stage": "final", "market": "commercial", "building_sf": 4500,
+                    "engineer": "Fusco Engineering"})
+    shed = score({"name": "Smith shed", "stage": "approved", "market": "residential", "description": "new shed"})
+    huge = score({"name": "Neelytown Road Warehouse", "stage": "preliminary", "market": "commercial",
+                  "description": "900,000 SF warehouse"})
+    assert target > huge > shed
+    assert 0 <= shed <= 100 and target <= 100
+
+
+def test_dedupe_and_merge():
+    k1 = dedupe_key("Orange", "Wallkill", {"address": "465 Schutt Road"})
+    k2 = dedupe_key("Orange", "Wallkill", {"address": "465 SCHUTT RD."})
+    assert k1 == k2
+    first = merge_project(None, {"name": "BESS", "stage": "preliminary", "engineer": None}, date(2026, 1, 21))
+    later = merge_project(first, {"name": "BESS", "stage": "approved", "engineer": "MHE"}, date(2026, 6, 3))
+    assert later["first_seen"] == "2026-01-21" and later["last_seen"] == "2026-06-03"
+    assert later["stage"] == "approved" and later["engineer"] == "MHE"
+    assert later["last_stage_change"] == "2026-06-03"
+
+
+def test_pipeline_end_to_end_with_fakes(monkeypatch, tmp_path):
+    src_file = tmp_path / "sources.yaml"
+    src_file.write_text("""
+defaults: {county: Orange, min_seconds_between_requests: 0}
+sources:
+  - {id: t1, municipality: Wallkill, muni_type: Town, board: Planning Board, adapter: fake, url: https://x.test/}
+""")
+    ref = DocRef(url="https://x.test/a.pdf", title="12 16 2026 PBM Agenda", doc_type="agenda",
+                 meeting_date=date(2026, 12, 16))
+    monkeypatch.setitem(collectors.ADAPTERS, "fake", lambda f, s: [ref])
+    monkeypatch.setitem(pipeline.ADAPTERS, "fake", lambda f, s: [ref])
+    monkeypatch.setattr(pipeline, "document_text",
+                        lambda f, r: ("Planning Board agenda. 465 Schutt Road battery storage site plan ..." * 3, "abc"))
+
+    def fake_extractor(text, context):
+        assert "Wallkill" in context
+        return [{"name": "East Wallkill BESS", "address": "465 Schutt Road", "stage": "public_hearing",
+                 "market": "commercial", "description": "Battery storage site plan", "evidence": "public hearing"}]
+
+    store = MemoryStore()
+    stats = pipeline.run(store, str(src_file), extractor=fake_extractor)
+    assert stats["new_documents"] == 1 and stats["projects"] == 1 and not stats["errors"]
+    proj = next(iter(store.projects.values()))
+    assert proj["municipality"] == "Wallkill" and proj["score"] > 0
+    # second run: same document is not read again
+    stats2 = pipeline.run(store, str(src_file), extractor=fake_extractor)
+    assert stats2["new_documents"] == 0

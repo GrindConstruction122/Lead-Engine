@@ -1,0 +1,108 @@
+# Pilot sources — Orange County, NY.
+# Full list (43 municipalities) lives in the "Orange County lead engine source list" Sheet.
+# adapter:
+#   link_list              — fetch one page, collect document links matching link_pattern
+#   civicplus_agendacenter — CivicPlus AgendaCenter page; collects /AgendaCenter/ViewFile/ links
+# verified: true  = page checked by hand on 2026-12-17
+#           false = page location inferred; first run confirms or flags it
+# The crawler identifies itself with the contact in the LEAD_ENGINE_CONTACT environment variable.
+
+defaults:
+  county: Orange
+  min_seconds_between_requests: 5
+  max_documents_per_source_per_run: 25
+
+sources:
+  - id: oc-county-planning-board
+    municipality: Orange County
+    muni_type: County
+    board: County Planning Board (GML 239 referrals)
+    adapter: civicplus_agendacenter
+    url: https://www.orangecountyny.gov/agendacenter
+    category_filter: "Planning Board"
+    verified: true
+
+  - id: oc-city-newburgh-pb
+    municipality: Newburgh
+    muni_type: City
+    board: Planning Board
+    adapter: civicplus_agendacenter
+    url: https://www.cityofnewburgh-ny.gov/AgendaCenter
+    category_filter: "Planning Board"
+    verified: true
+
+  - id: oc-city-middletown-pb
+    municipality: Middletown
+    muni_type: City
+    board: Planning Board
+    adapter: civicplus_agendacenter
+    url: https://www.middletownny.gov/AgendaCenter/Planning-Board-8
+    verified: true
+
+  - id: oc-town-newburgh-pb
+    municipality: Newburgh
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: http://www.townofnewburgh.org/cn/meetings/   # agendas name this as the "online meeting materials" page
+    link_pattern: '(?i)/uppages/.*(agenda|minutes|meeting).*\.pdf$'
+    verified: false
+
+  - id: oc-town-wallkill-pb
+    municipality: Wallkill
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: https://www.townofwallkill.gov/
+    link_pattern: '(?i)(pbm|roa|trc|planning)'
+    verified: true
+
+  - id: oc-town-goshen-pb-projects
+    municipality: Goshen
+    muni_type: Town
+    board: Planning Board (current projects)
+    adapter: link_list
+    url: https://townofgoshenny.gov/current-planning-board-projects/
+    link_pattern: '(?i)\.pdf$'
+    verified: true
+
+  - id: oc-village-monroe-pb
+    municipality: Monroe
+    muni_type: Village
+    board: Planning Board
+    adapter: link_list
+    url: https://www.villageofmonroe.org/boards/minutes-agendas/
+    link_pattern: '(?i)planning-board.*\.pdf$'
+    verified: true
+
+  - id: oc-town-montgomery-pb
+    municipality: Montgomery
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: https://townofmontgomeryny.gov/Government/Planning-Board
+    link_pattern: '(?i)\.pdf$'
+    verified: true
+
+  # ---- Bid feeds -----------------------------------------------------------
+  - id: sam-gov-ny-construction
+    municipality: Federal (SAM.gov)
+    muni_type: Federal
+    board: Contract opportunities
+    adapter: sam_gov                      # needs SAM_API_KEY (free, from SAM.gov Account Details)
+    url: https://api.sam.gov/opportunities/v2/search
+    state: NY
+    lookback_days: 3
+    naics: ["236220", "236210", "236118", "237310", "237110", "238910", "238990"]
+    verified: true
+
+  - id: email-bid-alerts
+    municipality: Bid alerts (email)
+    muni_type: Statewide
+    board: NYS Contract Reporter / Empire State Purchasing Group / town lists
+    adapter: email_inbox                  # client's own accounts send alerts to a dedicated mailbox
+    url: imap://lead-engine-mailbox
+    lookback_days: 3
+    is_bid_feed: true
+    from_contains: ["nyscr", "bidnet", "civicplus", "agendacenter"]
+    verified: false

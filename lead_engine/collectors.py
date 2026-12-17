@@ -1,0 +1,230 @@
+"""Collectors: find new documents at each source.
+
+Each adapter returns a list of DocRef (url, title, guessed type/date).
+Adapters never bypass a site's rules: every request goes through PoliteFetcher,
+which refuses anything robots.txt disallows.
+"""
+from __future__ import annotations
+
+import email
+import imaplib
+import os
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+from .http import PoliteFetcher
+
+DATE_PATTERNS = [
+    (re.compile(r"(\d{1,2})[-_/.](\d{1,2})[-_/.](20\d{2})"), "mdY"),
+    (re.compile(r"(20\d{2})[-_/.](\d{1,2})[-_/.](\d{1,2})"), "Ymd"),
+    (re.compile(r"(\d{1,2})[-_ ](\d{1,2})[-_ ](\d{2})(?!\d)"), "mdy"),
+    (re.compile(r"(\d{2})(\d{2})(20\d{2})"), "mdY"),  # CivicPlus: _07072026
+]
+
+
+@dataclass
+class DocRef:
+    url: str
+    title: str
+    doc_type: str = "other"
+    meeting_date: date | None = None
+    extra: dict = field(default_factory=dict)
+
+
+def guess_type(text: str) -> str:
+    t = text.lower()
+    if "minute" in t:
+        return "minutes"
+    if "agenda" in t or "pbm" in t:
+        return "agenda"
+    if "resolution" in t or "roa" in t or "approval" in t:
+        return "resolution"
+    if "notice" in t or "hearing" in t:
+        return "notice"
+    return "other"
+
+
+def guess_date(text: str) -> date | None:
+    for pattern, order in DATE_PATTERNS:
+        m = pattern.search(text)
+        if not m:
+            continue
+        a, b, c = (int(x) for x in m.groups())
+        try:
+            if order == "mdY":
+                return date(c, a, b)
+            if order == "Ymd":
+                return date(a, b, c)
+            if order == "mdy":
+                return date(2000 + c, a, b)
+        except ValueError:
+            continue
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Web page adapters
+# ---------------------------------------------------------------------------
+def link_list(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    """Fetch one page and return every link whose href or text matches link_pattern."""
+    html = fetcher.get(src["url"]).text
+    return parse_link_list(html, src["url"], src.get("link_pattern"))
+
+
+def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[DocRef]:
+    soup = BeautifulSoup(html, "html.parser")
+    rx = re.compile(link_pattern) if link_pattern else None
+    seen: set[str] = set()
+    out: list[DocRef] = []
+    for a in soup.find_all("a", href=True):
+        href = urljoin(base_url, a["href"].strip())
+        text = " ".join(a.get_text(" ").split())
+        if href in seen or href.startswith(("mailto:", "javascript:")):
+            continue
+        if rx and not (rx.search(href) or rx.search(text)):
+            continue
+        seen.add(href)
+        label = text or href.rsplit("/", 1)[-1]
+        out.append(DocRef(url=href, title=label, doc_type=guess_type(label + " " + href),
+                          meeting_date=guess_date(label + " " + href)))
+    return out
+
+
+def civicplus_agendacenter(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    html = fetcher.get(src["url"]).text
+    return parse_agendacenter(html, src["url"], src.get("category_filter"))
+
+
+def parse_agendacenter(html: str, base_url: str, category_filter: str | None) -> list[DocRef]:
+    """CivicPlus AgendaCenter: documents are /AgendaCenter/ViewFile/{Agenda|Minutes}/_MMDDYYYY-NNN.
+
+    When the page lists several boards, keep only links inside the block whose heading
+    contains category_filter (e.g. 'Planning Board').
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    scopes = [soup]
+    if category_filter:
+        blocks = []
+        for heading in soup.find_all(["h2", "h3", "span", "a"]):
+            if category_filter.lower() in heading.get_text(" ").lower():
+                block = heading.find_parent(["div", "table", "section"])
+                if block is not None and block not in blocks:
+                    blocks.append(block)
+        scopes = blocks or [soup]
+    out: list[DocRef] = []
+    seen: set[str] = set()
+    for scope in scopes:
+        for a in scope.find_all("a", href=True):
+            href = a["href"]
+            if "/AgendaCenter/ViewFile/" not in href:
+                continue
+            url = urljoin(base_url, href)
+            if url in seen:
+                continue
+            seen.add(url)
+            kind = "minutes" if "/Minutes/" in href else "agenda"
+            text = " ".join(a.get_text(" ").split()) or kind
+            out.append(DocRef(url=url, title=text, doc_type=kind, meeting_date=guess_date(href)))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# SAM.gov official API (federal opportunities). Needs SAM_API_KEY.
+# A personal non-federal key allows about 10 calls a day: one filtered call per run.
+# ---------------------------------------------------------------------------
+SAM_URL = "https://api.sam.gov/opportunities/v2/search"
+
+
+def sam_gov(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    key = os.environ.get("SAM_API_KEY")
+    if not key:
+        raise RuntimeError("SAM_API_KEY not set — skipping SAM.gov")
+    today = date.today()
+    params = {
+        "api_key": key,
+        "postedFrom": (today - timedelta(days=src.get("lookback_days", 3))).strftime("%m/%d/%Y"),
+        "postedTo": today.strftime("%m/%d/%Y"),
+        "state": src.get("state", "NY"),
+        "limit": 1000,
+    }
+    if src.get("ncode"):
+        params["ncode"] = src["ncode"]
+    resp = fetcher.session.get(SAM_URL, params=params, timeout=60)
+    resp.raise_for_status()
+    return parse_sam(resp.json(), src)
+
+
+def parse_sam(payload: dict, src: dict) -> list[DocRef]:
+    keep_naics = set(src.get("naics", []))
+    out = []
+    for opp in payload.get("opportunitiesData", []):
+        if keep_naics and str(opp.get("naicsCode")) not in keep_naics:
+            continue
+        posted = opp.get("postedDate")
+        out.append(DocRef(
+            url=opp.get("uiLink") or f"https://sam.gov/opp/{opp.get('noticeId')}/view",
+            title=opp.get("title", ""),
+            doc_type="bid",
+            meeting_date=datetime.strptime(posted[:10], "%Y-%m-%d").date() if posted else None,
+            extra={k: opp.get(k) for k in ("solicitationNumber", "naicsCode", "type", "responseDeadLine",
+                                          "fullParentPathName", "placeOfPerformance", "typeOfSetAside")},
+        ))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Email inbox (NYS Contract Reporter alerts, BidNet / Empire State Purchasing Group,
+# town agenda email lists). The client subscribes with his own accounts; we read
+# the alert emails from a dedicated mailbox. Needs IMAP_HOST / IMAP_USER / IMAP_PASSWORD.
+# ---------------------------------------------------------------------------
+def email_inbox(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    host, user, pw = (os.environ.get(k) for k in ("IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD"))
+    if not all((host, user, pw)):
+        raise RuntimeError("IMAP_* not set — skipping email inbox")
+    senders = src.get("from_contains", [])
+    out: list[DocRef] = []
+    with imaplib.IMAP4_SSL(host) as box:
+        box.login(user, pw)
+        box.select(src.get("folder", "INBOX"))
+        since = (date.today() - timedelta(days=src.get("lookback_days", 3))).strftime("%d-%b-%Y")
+        _, ids = box.search(None, f'(SINCE "{since}")')
+        for msg_id in ids[0].split():
+            _, data = box.fetch(msg_id, "(RFC822)")
+            msg = email.message_from_bytes(data[0][1])
+            sender = (msg.get("From") or "").lower()
+            if senders and not any(s.lower() in sender for s in senders):
+                continue
+            body = _email_text(msg)
+            out.append(DocRef(
+                url=f"imap://{user}/{msg.get('Message-ID', msg_id.decode())}",
+                title=msg.get("Subject", ""),
+                doc_type="bid" if src.get("is_bid_feed") else guess_type(msg.get("Subject", "")),
+                meeting_date=None,
+                extra={"from": sender, "body": body},
+            ))
+    return out
+
+
+def _email_text(msg) -> str:
+    parts = []
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        ctype = part.get_content_type()
+        if ctype in ("text/plain", "text/html"):
+            raw = part.get_payload(decode=True) or b""
+            text = raw.decode(part.get_content_charset() or "utf-8", "replace")
+            if ctype == "text/html":
+                text = BeautifulSoup(text, "html.parser").get_text(" ")
+            parts.append(" ".join(text.split()))
+    return "\n".join(parts)
+
+
+ADAPTERS = {
+    "link_list": link_list,
+    "civicplus_agendacenter": civicplus_agendacenter,
+    "sam_gov": sam_gov,
+    "email_inbox": email_inbox,
+}
