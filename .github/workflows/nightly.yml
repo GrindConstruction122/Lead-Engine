@@ -21,6 +21,8 @@ jobs:
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       DIGEST_TO: ${{ secrets.DIGEST_TO }}
       LEAD_ENGINE_CONTACT: ${{ secrets.LEAD_ENGINE_CONTACT }}
+      GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
+      GDRIVE_SHEET_ID: ${{ secrets.GDRIVE_SHEET_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

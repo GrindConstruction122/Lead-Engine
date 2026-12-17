@@ -101,3 +101,33 @@ sources:
     # second run: same document is not read again
     stats2 = pipeline.run(store, str(src_file), extractor=fake_extractor)
     assert stats2["new_documents"] == 0
+
+
+def test_drive_export_writes_all_tabs():
+    from lead_engine import gdrive
+
+    class FakeWriter:
+        def __init__(self):
+            self.tabs, self.log = {}, []
+
+        def replace_tab(self, title, values):
+            self.tabs[title] = values
+
+        def append_row(self, title, header, row):
+            self.log.append(row)
+
+    store = MemoryStore()
+    store.upsert_source({"id": "s1", "municipality": "Wallkill", "board": "Planning Board"})
+    doc_id = store.add_document({"source_id": "s1", "url": "https://x/a.pdf", "title": "Agenda",
+                                 "meeting_date": "2026-12-16"})
+    pid = store.save_project({"dedupe_key": "k", "name": "=HYPERLINK(\"evil\")", "municipality": "Wallkill",
+                              "score": 70})
+    store.add_event({"project_id": pid, "document_id": doc_id, "meeting_date": "2026-12-16", "stage": "sketch"})
+    w = FakeWriter()
+    gdrive.export_all(store, w, {"sources": 1, "new_documents": 1, "projects": 1, "errors": []})
+    assert set(w.tabs) == {"All Leads", "Project Activity", "Documents Read"}
+    assert w.tabs["All Leads"][1][4] == "=HYPERLINK(\"evil\")"   # stored as text; sheet writes RAW
+    assert w.tabs["Project Activity"][1][7] == "Agenda"
+    assert w.tabs["Documents Read"][1][1] == "Wallkill"
+    assert len(w.log) == 1
+    assert gdrive.sync(store).startswith("drive export skipped")

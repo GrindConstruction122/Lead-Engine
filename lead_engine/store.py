@@ -68,6 +68,27 @@ class MemoryStore:
         rows = [p for p in self.projects.values() if (p.get("last_seen") or "") >= since]
         return sorted(rows, key=lambda p: p.get("score") or 0, reverse=True)[:limit]
 
+    # --- full exports (Google Drive sheet) ---
+    def all_projects(self) -> list[dict]:
+        return sorted(self.projects.values(), key=lambda p: p.get("score") or 0, reverse=True)
+
+    def all_events(self) -> list[dict]:
+        by_id = {p["id"]: p for p in self.projects.values()}
+        docs = {d["id"]: d for d in self.documents.values()}
+        out = []
+        for e in self.events:
+            p, d = by_id.get(e.get("project_id"), {}), docs.get(e.get("document_id"), {})
+            out.append({**e, "project": p.get("name"), "municipality": p.get("municipality"),
+                        "doc_title": d.get("title"), "doc_url": d.get("url")})
+        return sorted(out, key=lambda e: str(e.get("meeting_date") or ""), reverse=True)
+
+    def all_documents(self) -> list[dict]:
+        out = []
+        for d in self.documents.values():
+            src = self.sources.get(d.get("source_id"), {})
+            out.append({**d, "municipality": src.get("municipality"), "board": src.get("board")})
+        return sorted(out, key=lambda d: str(d.get("meeting_date") or ""), reverse=True)
+
 
 class SupabaseStore:
     """Uses the service-role key (server side only — never put it in a web page)."""
@@ -116,3 +137,38 @@ class SupabaseStore:
         return self._req("GET", "projects", params={
             "last_seen": f"gte.{since}", "status": "eq.open", "order": "score.desc", "limit": str(limit),
             "select": "*"})
+
+    # --- full exports (Google Drive sheet) ---
+    def _all(self, table: str, params: dict, page: int = 1000) -> list[dict]:
+        rows, offset = [], 0
+        while True:
+            batch = self._req("GET", table, params={**params, "limit": str(page), "offset": str(offset)})
+            rows.extend(batch or [])
+            if not batch or len(batch) < page:
+                return rows
+            offset += page
+
+    def all_projects(self) -> list[dict]:
+        return self._all("projects", {"select": "*", "order": "score.desc.nullslast,last_seen.desc"})
+
+    def all_events(self) -> list[dict]:
+        rows = self._all("project_events", {
+            "select": "meeting_date,stage,action,summary,evidence,projects(name,municipality),documents(title,url)",
+            "order": "meeting_date.desc.nullslast"})
+        out = []
+        for r in rows:
+            p, d = r.pop("projects", None) or {}, r.pop("documents", None) or {}
+            out.append({**r, "project": p.get("name"), "municipality": p.get("municipality"),
+                        "doc_title": d.get("title"), "doc_url": d.get("url")})
+        return out
+
+    def all_documents(self) -> list[dict]:
+        rows = self._all("documents", {
+            "select": "meeting_date,doc_type,title,status,text_chars,error,fetched_at,url,sources(municipality,board)",
+            "order": "meeting_date.desc.nullslast,fetched_at.desc"})
+        out = []
+        for r in rows:
+            src = r.pop("sources", None) or {}
+            out.append({**r, "municipality": src.get("municipality"), "board": src.get("board")})
+        return out
+
