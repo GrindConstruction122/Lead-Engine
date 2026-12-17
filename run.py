@@ -21,6 +21,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--out", default="digest")
+    ap.add_argument("--email", action="store_true", help="email the digest (needs SMTP_HOST, DIGEST_TO)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store = MemoryStore() if a.dry_run else SupabaseStore()
@@ -31,6 +32,8 @@ def main():
         open(f"{a.out}.html", "w").write(page)
         open(f"{a.out}.csv", "w").write(csv_text)
         print(f"wrote {a.out}.html and {a.out}.csv")
+        if a.email:
+            print(digest.send(page, csv_text))
 
 
 if __name__ == "__main__":
