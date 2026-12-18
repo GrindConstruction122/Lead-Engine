@@ -211,13 +211,22 @@ def parse_sam(payload: dict, src: dict) -> list[DocRef]:
     keep_naics = set(src.get("naics", []))
     local_only = src.get("local_only", True)
     out = []
+    seen = {"total": 0, "naics": 0, "open": 0, "local": 0}
+    statewide_examples = []
     for opp in payload.get("opportunitiesData", []):
+        seen["total"] += 1
         if keep_naics and str(opp.get("naicsCode")) not in keep_naics:
             continue
+        seen["naics"] += 1
         if str(opp.get("type", "")).lower() not in SAM_OPEN_TYPES:
             continue
+        seen["open"] += 1
         if local_only and not is_local(opp):
+            city, state, zipc = _sam_place(opp)
+            if len(statewide_examples) < 15:
+                statewide_examples.append(f"{opp.get('title', '')[:60]} | {city} {state} {zipc}")
             continue
+        seen["local"] += 1
         posted = opp.get("postedDate")
         out.append(DocRef(
             url=opp.get("uiLink") or f"https://sam.gov/opp/{opp.get('noticeId')}/view",
@@ -227,6 +236,10 @@ def parse_sam(payload: dict, src: dict) -> list[DocRef]:
             extra={k: opp.get(k) for k in ("solicitationNumber", "naicsCode", "type", "responseDeadLine",
                                           "fullParentPathName", "placeOfPerformance", "typeOfSetAside")},
         ))
+    import logging
+    logging.getLogger(__name__).info("SAM.gov: %s notices, %s in target trades, %s open, %s local. "
+                                     "Open but not local: %s", seen["total"], seen["naics"], seen["open"],
+                                     seen["local"], "; ".join(statewide_examples) or "none")
     return out
 
 

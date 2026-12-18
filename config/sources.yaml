@@ -95,7 +95,7 @@ sources:
     lookback_days: 30                     # one to three API calls a day; repeats are skipped
     max_pages: 3
     local_only: true                      # only Orange, Ulster, Dutchess, Sullivan, Putnam, Rockland area
-    naics: ["236220", "236210", "236118", "237310", "237110", "238910", "238990"]
+    naics: ["236220", "236210", "236118", "236116", "237310", "237110", "237990", "238110", "238910", "238990"]
     verified: true
 
   - id: email-bid-alerts
