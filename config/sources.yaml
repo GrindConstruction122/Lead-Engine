@@ -149,9 +149,9 @@ sources:
     board: County Planning Board (site plan and subdivision reviews)
     county_wide: true
     adapter: link_list
-    url: https://bergencountynj.gov/boards-commissions/planning-board-meeting-minutes/
-    link_pattern: '(?i)(meeting-minutes|board-minutes)'
-    verified: false                       # listing page not yet checked by hand; minutes PDFs confirmed
+    url: https://bergencountynj.gov/boards-commissions/planning-board-meeting-minutes/planning-board-meeting-minutes-{year}/
+    link_pattern: '(?i)(meeting-minutes|board-minutes)[^/]*\.pdf'   # minutes PDFs only, not the year pages
+    verified: true
 
   - id: sam-gov-ny-construction
     municipality: Federal (SAM.gov) — Hudson Valley
