@@ -36,6 +36,20 @@ class PoliteFetcher:
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
         self.session = requests.Session()
         self.session.headers["User-Agent"] = user_agent()
+        self._browser = None
+
+    @property
+    def browser(self):
+        """Headless browser, started only when a source needs one."""
+        if self._browser is None:
+            from .browser import BrowserFetcher
+            self._browser = BrowserFetcher(self)
+        return self._browser
+
+    def close(self):
+        if self._browser is not None:
+            self._browser.close()
+            self._browser = None
 
     # ---- robots.txt -------------------------------------------------------
     def _robots_for(self, url: str) -> urllib.robotparser.RobotFileParser | None:

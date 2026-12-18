@@ -4,3 +4,4 @@ pypdf>=4.0
 PyYAML>=6.0
 pytest>=8.0
 google-auth>=2.30
+playwright>=1.45

@@ -76,6 +76,24 @@ def link_list(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
     return parse_link_list(html, url, src.get("link_pattern"))
 
 
+def browser_list(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    """Like link_list, but the page is opened in a headless browser so links that the
+    site builds with JavaScript (meeting portals, document widgets) are present."""
+    url = src["url"].replace("{year}", str(date.today().year))
+    html = fetcher.browser.page_html(url, wait_for=src.get("wait_for"), settle_ms=int(src.get("settle_ms", 2500)))
+    return parse_link_list(html, url, src.get("link_pattern"))
+
+
+def page_snapshot(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    """For towns that post notices as text on a page instead of as files: the page itself is
+    the document, read once a week (the #week tag gives each week's copy its own record)."""
+    url = src["url"].replace("{year}", str(date.today().year))
+    y, w, _ = date.today().isocalendar()
+    return [DocRef(url=f"{url}#week-{y}-{w:02d}", title=src.get("board", "Notices"), doc_type="notice",
+                   meeting_date=date.today(),
+                   extra={"use_browser": bool(src.get("render_js"))})]
+
+
 def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[DocRef]:
     soup = BeautifulSoup(html, "html.parser")
     rx = re.compile(link_pattern) if link_pattern else None
@@ -308,6 +326,8 @@ def _email_text(msg) -> str:
 
 ADAPTERS = {
     "link_list": link_list,
+    "browser_list": browser_list,
+    "page_snapshot": page_snapshot,
     "civicplus_agendacenter": civicplus_agendacenter,
     "sam_gov": sam_gov,
     "email_inbox": email_inbox,

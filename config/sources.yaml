@@ -85,6 +85,53 @@ sources:
     verified: true
 
   # ---- Bid feeds -----------------------------------------------------------
+  # ── Orange County towns whose pages need a browser (were "Partial" on the source list) ──
+  - id: oc-town-blooming-grove-pb
+    municipality: Town of Blooming Grove
+    muni_type: Town
+    board: Planning Board
+    adapter: browser_list
+    url: https://bloominggrove-ny.gov/Media/Minutes-Agendas
+    link_pattern: '(?i)((planning|pb)[^<]{0,40}(agenda|minutes)|(agenda|minutes)[^<]{0,40}(planning|pb))'
+    fetch_with_browser: true
+    verified: false
+
+  - id: oc-town-crawford-pb
+    municipality: Town of Crawford
+    muni_type: Town
+    board: Planning Board
+    adapter: browser_list
+    url: https://townofcrawford.org/Crawford-Online/Minutes-and-Agendas
+    link_pattern: '(?i)((planning|pb)[^<]{0,40}(agenda|minutes)|(agenda|minutes)[^<]{0,40}(planning|pb))'
+    fetch_with_browser: true
+    verified: false
+
+  - id: oc-village-walden-pb
+    municipality: Village of Walden
+    muni_type: Village
+    board: Planning Board
+    adapter: browser_list
+    url: https://villageofwaldenny.gov/government/village-boards/planning-board/planning-board-agendas-and-minutes/
+    link_pattern: '(?i)\.pdf'
+    verified: false
+
+  - id: oc-village-highland-falls-pb
+    municipality: Village of Highland Falls
+    muni_type: Village
+    board: Consolidated Planning Board (Highland Falls and Town of Highlands)
+    adapter: browser_list
+    url: https://www.highlandfallsny.org/documents/
+    link_pattern: '(?i)planning'
+    verified: false
+
+  - id: oc-village-montgomery-notices
+    municipality: Village of Montgomery
+    muni_type: Village
+    board: Village notices (planning board hearings posted as text)
+    adapter: page_snapshot
+    url: https://villageofmontgomeryny.gov/village-government/notices
+    verified: true
+
   # ── Dutchess County ─────────────────────────────────────────────────────────
   # Dutchess has no public county referral list (GML 239 referrals go through the
   # county's RAMP system), so coverage is town by town. Wappinger also posts the
@@ -157,11 +204,11 @@ sources:
     municipality: Town of Clarkstown
     muni_type: Town
     board: Planning Board
-    adapter: link_list
+    adapter: browser_list                 # meeting portal builds its links in the browser
     url: http://clarkstownny.iqm2.com/Citizens/Board/1023-Planning-Board
     link_pattern: '(?i)FileOpen\.aspx'
+    fetch_with_browser: true
     verified: false
-    active: false                         # 12/18 test: portal builds its links in the browser; nothing to read. Needs a browser-based collector.
 
   - id: rc-village-montebello-pb
     county: Rockland
@@ -178,11 +225,11 @@ sources:
     municipality: Village of Haverstraw
     muni_type: Village
     board: Planning Board
-    adapter: link_list
+    adapter: browser_list
     url: https://villageofhaverstraw.gov/government/planning_board_minutes.php
-    link_pattern: '(?i)planning(%20| )board(%20| )minutes/.*\.pdf'   # agenda and minutes PDFs only
+    link_pattern: '(?i)planning(%20| )board(%20| )minutes/.*\.pdf'
+    fetch_with_browser: true              # plain download returned a web page, not the PDF
     verified: false
-    active: false                         # 12/18 test: PDF links return a web page to GitHub's servers, not the file
 
   # ── County planning boards that list every referral county-wide ───────────────
   - id: uc-county-planning-board

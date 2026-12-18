@@ -28,7 +28,7 @@ def load_sources(path: str) -> tuple[dict, list[dict]]:
     return defaults, sources
 
 
-def document_text(fetcher: PoliteFetcher, ref: DocRef) -> tuple[str, str]:
+def document_text(fetcher: PoliteFetcher, ref: DocRef, use_browser: bool = False) -> tuple[str, str]:
     """Return (text, sha256). Email alerts carry their text already."""
     if ref.extra.get("body") is not None:
         body = ref.extra["body"]
@@ -36,7 +36,11 @@ def document_text(fetcher: PoliteFetcher, ref: DocRef) -> tuple[str, str]:
     if ref.doc_type == "bid" and ref.extra:      # SAM.gov record: the fields are the text
         body = f"{ref.title}\n" + "\n".join(f"{k}: {v}" for k, v in ref.extra.items())
         return body, hashlib.sha256(body.encode()).hexdigest()
-    resp = fetcher.get(ref.url)
+    url = ref.url.split("#", 1)[0]                     # #week tags are record keys, not part of the address
+    if ref.extra.get("use_browser"):                   # page_snapshot of a page that needs its scripts run
+        html = fetcher.browser.page_html(url)
+        return html_to_text(html), hashlib.sha256(html.encode()).hexdigest()
+    resp = fetcher.browser.get(url) if use_browser else fetcher.get(url)
     data = resp.content
     sha = hashlib.sha256(data).hexdigest()
     ctype = resp.headers.get("Content-Type", "").lower()
@@ -50,7 +54,8 @@ def process_document(store, fetcher, src: dict, ref: DocRef, extractor=extract_p
         "source_id": src["id"], "url": ref.url, "title": ref.title[:500], "doc_type": ref.doc_type,
         "meeting_date": ref.meeting_date.isoformat() if ref.meeting_date else None, "status": "new"})
     try:
-        text, sha = document_text(fetcher, ref)
+        text, sha = (document_text(fetcher, ref, use_browser=True) if src.get("fetch_with_browser")
+                     else document_text(fetcher, ref))
     except RobotsBlocked:
         store.update_document(ref.url, status="skipped", error="robots.txt disallows")
         return 0
@@ -109,5 +114,6 @@ def run(store, sources_path: str, only: str | None = None, extractor=extract_pro
                     store.update_document(ref.url, status="error", error=str(exc)[:500])
                 except Exception:
                     pass
+    fetcher.close()                               # shuts the headless browser if one was started
     log.info("run finished %s", stats)
     return stats

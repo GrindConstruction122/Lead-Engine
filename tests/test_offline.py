@@ -171,3 +171,18 @@ def test_county_wide_source_uses_town_from_document(monkeypatch):
     fake = lambda text, ctx: [{"name": "54 Main St.", "town": "Shandaken", "stage": "other", "description": "hotel"}]
     pipeline.process_document(store, None, src, ref, fake)
     assert [p["municipality"] for p in store.projects.values()] == ["Shandaken"]
+
+
+def test_browser_list_uses_rendered_html():
+    class FakeBrowser:
+        def page_html(self, url, wait_for=None, settle_ms=0):
+            return '<a href="/docs/2026-12-16-PB-Agenda.pdf">PB Agenda</a><a href="/about">About</a>'
+    class F:
+        browser = FakeBrowser()
+    refs = collectors.browser_list(F(), {"url": "https://town.example/agendas", "link_pattern": "(?i)PB-Agenda"})
+    assert [r.url for r in refs] == ["https://town.example/docs/2026-12-16-PB-Agenda.pdf"]
+
+
+def test_page_snapshot_one_record_per_week():
+    refs = collectors.page_snapshot(None, {"url": "https://village.example/notices", "board": "PB notices"})
+    assert len(refs) == 1 and "#week-" in refs[0].url and refs[0].doc_type == "notice"
