@@ -169,10 +169,10 @@ sources:
   - id: email-bid-alerts
     municipality: Bid alerts (email)
     muni_type: Statewide
-    board: NYS Contract Reporter / Empire State Purchasing Group / town lists
+    board: NYS Contract Reporter / Empire State Purchasing Group / Biddy / town lists
     adapter: email_inbox                  # client's own accounts send alerts to a dedicated mailbox
     url: imap://lead-engine-mailbox
     lookback_days: 3
     is_bid_feed: true
-    from_contains: ["nyscr", "bidnet", "civicplus", "agendacenter"]
+    from_contains: ["nyscr", "bidnet", "civicplus", "agendacenter", biddyhq, biddy]
     verified: false
