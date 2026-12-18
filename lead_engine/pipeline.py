@@ -23,7 +23,8 @@ def load_sources(path: str) -> tuple[dict, list[dict]]:
     with open(path) as f:
         cfg = yaml.safe_load(f)
     defaults = cfg.get("defaults", {})
-    sources = [{**{"county": defaults.get("county")}, **s} for s in cfg["sources"]]
+    sources = [{**{"county": defaults.get("county")}, **s} for s in cfg["sources"]
+               if s.get("active", True)]          # active: false parks a source without deleting it
     return defaults, sources
 
 

@@ -160,7 +160,8 @@ sources:
     adapter: link_list
     url: http://clarkstownny.iqm2.com/Citizens/Board/1023-Planning-Board
     link_pattern: '(?i)FileOpen\.aspx'
-    verified: false                       # meeting-portal page; first run will show whether links come through
+    verified: false
+    active: false                         # 12/18 test: portal builds its links in the browser; nothing to read. Needs a browser-based collector.
 
   - id: rc-village-montebello-pb
     county: Rockland
@@ -180,7 +181,8 @@ sources:
     adapter: link_list
     url: https://villageofhaverstraw.gov/government/planning_board_minutes.php
     link_pattern: '(?i)planning(%20| )board(%20| )minutes/.*\.pdf'   # agenda and minutes PDFs only
-    verified: true
+    verified: false
+    active: false                         # 12/18 test: PDF links return a web page to GitHub's servers, not the file
 
   # ── County planning boards that list every referral county-wide ───────────────
   - id: uc-county-planning-board
