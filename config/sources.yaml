@@ -178,8 +178,8 @@ sources:
     muni_type: Village
     board: Planning Board
     adapter: link_list
-    url: https://villageofhaverstraw.gov/planning-board-minutes/
-    link_pattern: '(?i)(agenda|minutes)'
+    url: https://villageofhaverstraw.gov/government/planning_board_minutes.php
+    link_pattern: '(?i)planning(%20| )board(%20| )minutes/.*\.pdf'   # agenda and minutes PDFs only
     verified: true
 
   # ── County planning boards that list every referral county-wide ───────────────
