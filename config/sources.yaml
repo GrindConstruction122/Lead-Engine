@@ -129,16 +129,40 @@ sources:
     link_pattern: '(?i)planning board'                          # matches the link text
     verified: true
 
+  # ── County planning boards that list every referral county-wide ───────────────
+  - id: uc-county-planning-board
+    county: Ulster
+    municipality: Ulster County
+    muni_type: County
+    board: County Planning Board (GML 239 referral agendas)
+    county_wide: true                     # each project keeps the town named in the agenda
+    adapter: link_list
+    url: https://www.ulstercountyny.gov/Boards/Planning-Board/Meetings/{year}
+    link_pattern: '(?i)ref(erral)?[-_]?ag'   # referral agendas only
+    verified: true
+
+  - id: bc-nj-county-planning-board
+    county: Bergen
+    state: NJ
+    municipality: Bergen County
+    muni_type: County
+    board: County Planning Board (site plan and subdivision reviews)
+    county_wide: true
+    adapter: link_list
+    url: https://bergencountynj.gov/boards-commissions/planning-board-meeting-minutes/
+    link_pattern: '(?i)(meeting-minutes|board-minutes)'
+    verified: false                       # listing page not yet checked by hand; minutes PDFs confirmed
+
   - id: sam-gov-ny-construction
     municipality: Federal (SAM.gov) — Hudson Valley
     muni_type: Federal
     board: Contract opportunities
     adapter: sam_gov                      # needs SAM_API_KEY (free, from SAM.gov Account Details)
     url: https://api.sam.gov/opportunities/v2/search
-    state: NY
-    lookback_days: 30                     # one to three API calls a day; repeats are skipped
-    max_pages: 3
-    local_only: true                      # only Orange, Ulster, Dutchess, Sullivan, Putnam, Rockland area
+    states: [NY, NJ]                      # NJ notices kept only when in Bergen County
+    lookback_days: 90                     # two to four API calls a day; repeats are skipped
+    max_pages: 2
+    local_only: true                      # Orange, Ulster, Dutchess, Sullivan, Putnam, Rockland, Bergen NJ
     naics: ["236220", "236210", "236118", "236116", "237310", "237110", "237990", "238110", "238910", "238990"]
     verified: true
 

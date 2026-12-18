@@ -151,3 +151,23 @@ def test_link_list_matches_pdf_with_version_query():
             '11/21/25: Draft Approval Resolution</a><a href="/Contact">Contact</a>')
     refs = parse_link_list(page, "https://townofmontgomeryny.gov/Government/Planning-Board", r"(?i)\.pdf$")
     assert len(refs) == 1 and refs[0].doc_type == "resolution"
+
+
+def test_sam_bergen_nj_counts_as_local():
+    from lead_engine.collectors import is_local
+    nj = {"title": "Repave lot", "placeOfPerformance": {"city": {"name": "Hackensack"}, "state": {"code": "NJ"}, "zip": "07601"}}
+    nj_far = {"title": "Pier repair", "placeOfPerformance": {"city": {"name": "Newark"}, "state": {"code": "NJ"}, "zip": "07102"}}
+    assert is_local(nj) and not is_local(nj_far)
+
+
+def test_county_wide_source_uses_town_from_document(monkeypatch):
+    store = MemoryStore()
+    src = {"id": "uc", "county": "Ulster", "municipality": "Ulster County", "muni_type": "County",
+           "board": "County Planning Board", "county_wide": True}
+    ref = DocRef(url="https://x/2026-10-referral-agenda.pdf", title="Referral Agenda", doc_type="agenda",
+                 meeting_date=date(2026, 10, 7))
+    monkeypatch.setattr(pipeline, "document_text",
+                        lambda f, r: ("Shandaken  54 Main St  nine-room hotel on second floor " * 5, "abc"))
+    fake = lambda text, ctx: [{"name": "54 Main St.", "town": "Shandaken", "stage": "other", "description": "hotel"}]
+    pipeline.process_document(store, None, src, ref, fake)
+    assert [p["municipality"] for p in store.projects.values()] == ["Shandaken"]

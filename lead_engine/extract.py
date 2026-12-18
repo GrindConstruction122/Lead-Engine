@@ -24,11 +24,12 @@ CHUNK_CHARS = 60_000
 STAGES = ["sketch", "preliminary", "public_hearing", "final", "approved", "bid", "other"]
 MARKETS = ["commercial", "residential", "municipal"]
 
-SYSTEM = """You read municipal planning board, town board and procurement documents from New York.
+SYSTEM = """You read municipal planning board, town board and procurement documents from New York and New Jersey.
 Extract every construction project mentioned. Report only what the document says.
 Return ONLY a JSON array. Each element:
 {
  "name": str,                      # project or applicant name as written
+ "town": str|null,                 # city, town, village or borough the project is in, if the document says
  "address": str|null,
  "sbl": str|null,                  # tax map section-block-lot if given
  "applicant": str|null,

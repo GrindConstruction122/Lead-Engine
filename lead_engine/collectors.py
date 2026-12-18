@@ -71,8 +71,9 @@ def guess_date(text: str) -> date | None:
 # ---------------------------------------------------------------------------
 def link_list(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
     """Fetch one page and return every link whose href or text matches link_pattern."""
-    html = fetcher.get(src["url"]).text
-    return parse_link_list(html, src["url"], src.get("link_pattern"))
+    url = src["url"].replace("{year}", str(date.today().year))   # yearly pages, e.g. .../Meetings/{year}
+    html = fetcher.get(url).text
+    return parse_link_list(html, url, src.get("link_pattern"))
 
 
 def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[DocRef]:
@@ -172,21 +173,26 @@ def sam_gov(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
         raise RuntimeError("SAM_API_KEY not set — skipping SAM.gov")
     today = date.today()
     refs: list[DocRef] = []
-    for page in range(int(src.get("max_pages", 3))):
-        params = {
-            "api_key": key,
-            "postedFrom": (today - timedelta(days=src.get("lookback_days", 30))).strftime("%m/%d/%Y"),
-            "postedTo": today.strftime("%m/%d/%Y"),
-            "state": src.get("state", "NY"),
-            "limit": 1000,
-            "offset": page * 1000,
-        }
-        resp = fetcher.session.get(SAM_URL, params=params, timeout=90)
-        resp.raise_for_status()
-        payload = resp.json()
-        refs.extend(parse_sam(payload, src))
-        if len(payload.get("opportunitiesData", [])) < 1000:
-            break
+    seen_urls: set[str] = set()
+    for state in src.get("states", [src.get("state", "NY")]):
+        for page in range(int(src.get("max_pages", 2))):
+            params = {
+                "api_key": key,
+                "postedFrom": (today - timedelta(days=src.get("lookback_days", 90))).strftime("%m/%d/%Y"),
+                "postedTo": today.strftime("%m/%d/%Y"),
+                "state": state,
+                "limit": 1000,
+                "offset": page * 1000,
+            }
+            resp = fetcher.session.get(SAM_URL, params=params, timeout=90)
+            resp.raise_for_status()
+            payload = resp.json()
+            for r in parse_sam(payload, src):
+                if r.url not in seen_urls:
+                    seen_urls.add(r.url)
+                    refs.append(r)
+            if len(payload.get("opportunitiesData", [])) < 1000:
+                break
     return refs
 
 
@@ -197,13 +203,24 @@ def _sam_place(opp: dict) -> tuple[str, str, str]:
     return city, state, str(pop.get("zip") or "")
 
 
+# Bergen County, NJ
+BERGEN_ZIP3 = ("074", "076")
+BERGEN_PLACES = ("bergen county", "hackensack", "paramus", "teaneck", "fort lee", "englewood", "mahwah",
+                 "ramsey", "fair lawn", "garfield", "lodi", "lyndhurst", "rutherford", "ridgewood",
+                 "teterboro", "carlstadt", "little ferry", "ridgefield", "cliffside park", "wyckoff",
+                 "oakland", "westwood", "tenafly", "closter", "bergenfield", "dumont", "east rutherford")
+
+
 def is_local(opp: dict) -> bool:
     city, state, zipc = _sam_place(opp)
-    if state and state.upper() != "NY":
+    hay = f"{city} {opp.get('title', '')}".lower()
+    st = state.upper()
+    if st == "NJ":
+        return zipc[:3] in BERGEN_ZIP3 or any(p in hay for p in BERGEN_PLACES)
+    if st and st != "NY":
         return False
     if zipc[:3] in LOCAL_ZIP3:
         return True
-    hay = f"{city} {opp.get('title', '')}".lower()
     return any(p in hay for p in LOCAL_PLACES)
 
 

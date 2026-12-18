@@ -58,12 +58,16 @@ def process_document(store, fetcher, src: dict, ref: DocRef, extractor=extract_p
                               error="no readable text (scanned PDF? needs OCR)")
         return 0
     context = (f"{src['municipality']} ({src.get('muni_type', '')}), {src.get('board', '')}, "
-               f"{ref.doc_type}, {ref.meeting_date or 'date unknown'}, {src.get('county', '')} County NY")
+               f"{ref.doc_type}, {ref.meeting_date or 'date unknown'}, {src.get('county', '')} County {src.get('state', 'NY')}")
     projects = extractor(text, context)
     for p in projects:
-        key = dedupe_key(src["county"], src["municipality"], p)
+        # County-wide sources (county planning boards) cover many towns: use the town named in the document.
+        muni = src["municipality"]
+        if src.get("county_wide") and (p.get("town") or "").strip():
+            muni = p["town"].strip()
+        key = dedupe_key(src["county"], muni, p)
         new = {k: p.get(k) for k in PROJECT_COLS}
-        new.update({"dedupe_key": key, "county": src["county"], "municipality": src["municipality"]})
+        new.update({"dedupe_key": key, "county": src["county"], "municipality": muni})
         merged = merge_project(store.get_project(key), new, ref.meeting_date)
         merged["score"] = score(merged)
         pid = store.save_project(merged)
