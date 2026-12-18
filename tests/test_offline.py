@@ -134,3 +134,10 @@ def test_drive_export_writes_all_tabs(monkeypatch):
     assert w.tabs["Documents Read"][1][1] == "Wallkill"
     assert len(w.log) == 1
     assert gdrive.sync(store).startswith("drive export skipped")
+
+
+def test_link_list_matches_pdf_with_version_query():
+    page = ('<a href="/Portals/8/Documents/Planning Board/QC Draft Approval Resolution.pdf?ver=VSBI8%3d%3d">'
+            '11/21/25: Draft Approval Resolution</a><a href="/Contact">Contact</a>')
+    refs = parse_link_list(page, "https://townofmontgomeryny.gov/Government/Planning-Board", r"(?i)\.pdf$")
+    assert len(refs) == 1 and refs[0].doc_type == "resolution"

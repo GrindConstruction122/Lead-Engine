@@ -12,7 +12,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -85,7 +85,9 @@ def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[
         text = " ".join(a.get_text(" ").split())
         if href in seen or href.startswith(("mailto:", "javascript:")):
             continue
-        if rx and not (rx.search(href) or rx.search(text)):
+        # match on the path too, so ".pdf?ver=123" and "%20"-encoded names still count as PDFs
+        path = unquote(urlsplit(href).path)
+        if rx and not (rx.search(href) or rx.search(path) or rx.search(text)):
             continue
         seen.add(href)
         label = text or href.rsplit("/", 1)[-1]
