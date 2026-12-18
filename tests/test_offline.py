@@ -175,7 +175,7 @@ def test_county_wide_source_uses_town_from_document(monkeypatch):
 
 def test_browser_list_uses_rendered_html():
     class FakeBrowser:
-        def page_html(self, url, wait_for=None, settle_ms=0):
+        def page_html(self, url, wait_for=None, settle_ms=0, **kw):
             return '<a href="/docs/2026-12-16-PB-Agenda.pdf">PB Agenda</a><a href="/about">About</a>'
     class F:
         browser = FakeBrowser()
@@ -186,3 +186,12 @@ def test_browser_list_uses_rendered_html():
 def test_page_snapshot_one_record_per_week():
     refs = collectors.page_snapshot(None, {"url": "https://village.example/notices", "board": "PB notices"})
     assert len(refs) == 1 and "#week-" in refs[0].url and refs[0].doc_type == "notice"
+
+
+def test_month_name_dates_and_base_href():
+    from datetime import date as d
+    assert collectors.guess_date("Jan 14, 2026 7:00 PM Minutes") == d(2026, 1, 14)
+    assert collectors.guess_date("March 9th, 2026 – Minutes") == d(2026, 3, 9)
+    html = "<html><head><base href='https://v.example/'></head><body><a href='Documents/PB/x.pdf'>x</a></body></html>"
+    refs = collectors.parse_link_list(html, "https://v.example/government/page.php", r"\.pdf")
+    assert refs[0].url == "https://v.example/Documents/PB/x.pdf"

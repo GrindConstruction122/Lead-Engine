@@ -48,7 +48,19 @@ def guess_type(text: str) -> str:
     return "other"
 
 
+MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+MONTH_NAME_RX = re.compile(
+    r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d\d)")
+
+
 def guess_date(text: str) -> date | None:
+    m = MONTH_NAME_RX.search(text)          # "Jan 14, 2026", "March 9th, 2026"
+    if m:
+        try:
+            return date(int(m.group(3)), MONTHS[m.group(1).lower()], int(m.group(2)))
+        except ValueError:
+            pass
     for pattern, order in DATE_PATTERNS:
         m = pattern.search(text)
         if not m:
@@ -80,7 +92,8 @@ def browser_list(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
     """Like link_list, but the page is opened in a headless browser so links that the
     site builds with JavaScript (meeting portals, document widgets) are present."""
     url = src["url"].replace("{year}", str(date.today().year))
-    html = fetcher.browser.page_html(url, wait_for=src.get("wait_for"), settle_ms=int(src.get("settle_ms", 2500)))
+    html = fetcher.browser.page_html(url, wait_for=src.get("wait_for"), settle_ms=int(src.get("settle_ms", 2500)),
+                                     row_selector=src.get("row_selector"), row_contains=src.get("row_contains"))
     return parse_link_list(html, url, src.get("link_pattern"))
 
 
@@ -96,6 +109,9 @@ def page_snapshot(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
 
 def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[DocRef]:
     soup = BeautifulSoup(html, "html.parser")
+    base_tag = soup.find("base", href=True)            # pages that set <base> resolve links against it
+    if base_tag:
+        base_url = urljoin(base_url, base_tag["href"])
     rx = re.compile(link_pattern) if link_pattern else None
     seen: set[str] = set()
     out: list[DocRef] = []
@@ -111,7 +127,7 @@ def parse_link_list(html: str, base_url: str, link_pattern: str | None) -> list[
         seen.add(href)
         label = text or href.rsplit("/", 1)[-1]
         out.append(DocRef(url=href, title=label, doc_type=guess_type(label + " " + href),
-                          meeting_date=guess_date(label + " " + href)))
+                          meeting_date=guess_date(label + " " + unquote(href))))
     return out
 
 

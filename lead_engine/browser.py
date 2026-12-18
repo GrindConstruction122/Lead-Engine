@@ -42,7 +42,8 @@ class BrowserFetcher:
             self._context = self._browser.new_context(user_agent=user_agent(), accept_downloads=False)
         return self._context
 
-    def page_html(self, url: str, wait_for: str | None = None, settle_ms: int = 2500) -> str:
+    def page_html(self, url: str, wait_for: str | None = None, settle_ms: int = 2500,
+                  row_selector: str | None = None, row_contains: str | None = None) -> str:
         """Open the page, let its scripts run, and return the finished HTML."""
         if not self.polite.allowed(url):
             raise RobotsBlocked(url)
@@ -53,6 +54,16 @@ class BrowserFetcher:
             if wait_for:
                 page.wait_for_selector(wait_for, timeout=self.nav_timeout_ms)
             page.wait_for_timeout(settle_ms)
+            if row_selector:   # keep only the rows for one board (shared calendars list every board)
+                rows = page.eval_on_selector_all(
+                    row_selector,
+                    "(els, t) => els.filter(e => !t || e.innerText.toLowerCase().includes(t)).map(e => {"
+                    "  const c = e.cloneNode(true); const first = Array.from(c.querySelectorAll('a')).find(a => a.textContent.trim());"
+                    "  const label = first ? first.textContent.trim() : '';"   # meeting date, e.g. 'Jan 14, 2026'
+                    "  c.querySelectorAll('a').forEach(a => { if (a !== first) a.textContent = label + ' ' + a.textContent.trim(); });"
+                    "  return c.outerHTML; })",
+                    (row_contains or "").lower())
+                return f"<html><head><base href='{page.url}'></head><body>" + "\n".join(rows) + "</body></html>"
             return page.content()
         finally:
             page.close()

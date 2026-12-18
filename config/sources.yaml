@@ -94,6 +94,7 @@ sources:
     url: https://bloominggrove-ny.gov/Media/Minutes-Agendas
     link_pattern: '(?i)((planning|pb)[^<]{0,40}(agenda|minutes)|(agenda|minutes)[^<]{0,40}(planning|pb))'
     fetch_with_browser: true
+    active: false                         # Documents sit in a click-to-open file tree; needs a site-specific click script
     verified: false
 
   - id: oc-town-crawford-pb
@@ -104,6 +105,7 @@ sources:
     url: https://townofcrawford.org/Crawford-Online/Minutes-and-Agendas
     link_pattern: '(?i)((planning|pb)[^<]{0,40}(agenda|minutes)|(agenda|minutes)[^<]{0,40}(planning|pb))'
     fetch_with_browser: true
+    active: false                         # Same file-tree layout as Blooming Grove (same New Windsor IT vendor)
     verified: false
 
   - id: oc-village-walden-pb
@@ -113,6 +115,7 @@ sources:
     adapter: browser_list
     url: https://villageofwaldenny.gov/government/village-boards/planning-board/planning-board-agendas-and-minutes/
     link_pattern: '(?i)\.pdf'
+    active: false                         # Page has no current-year agendas or minutes posted
     verified: false
 
   - id: oc-village-highland-falls-pb
@@ -122,6 +125,7 @@ sources:
     adapter: browser_list
     url: https://www.highlandfallsny.org/documents/
     link_pattern: '(?i)planning'
+    active: false                         # Old .org documents page returns an empty page; find the .gov Document Center page
     verified: false
 
   - id: oc-village-montgomery-notices
@@ -205,8 +209,10 @@ sources:
     muni_type: Town
     board: Planning Board
     adapter: browser_list                 # meeting portal builds its links in the browser
-    url: http://clarkstownny.iqm2.com/Citizens/Board/1023-Planning-Board
-    link_pattern: '(?i)FileOpen\.aspx'
+    url: http://clarkstownny.iqm2.com/Citizens/Calendar.aspx
+    row_selector: div.MeetingRow           # the calendar lists every board; keep Planning Board rows
+    row_contains: Planning Board
+    link_pattern: '(?i)FileOpen\.aspx\?Type=(12|14|1)&'
     fetch_with_browser: true
     verified: false
 
@@ -228,7 +234,7 @@ sources:
     adapter: browser_list
     url: https://villageofhaverstraw.gov/government/planning_board_minutes.php
     link_pattern: '(?i)planning(%20| )board(%20| )minutes/.*\.pdf'
-    fetch_with_browser: true              # plain download returned a web page, not the PDF
+    # (the old "PDF came back as a web page" problem was a link-resolution bug, fixed 12/18)
     verified: false
 
   # ── County planning boards that list every referral county-wide ───────────────
