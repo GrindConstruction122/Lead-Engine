@@ -85,6 +85,50 @@ sources:
     verified: true
 
   # ---- Bid feeds -----------------------------------------------------------
+  # ── Dutchess County ─────────────────────────────────────────────────────────
+  # Dutchess has no public county referral list (GML 239 referrals go through the
+  # county's RAMP system), so coverage is town by town. Wappinger also posts the
+  # county's referral letters (ZR files), which name the project and its size.
+  - id: dc-town-poughkeepsie-pb
+    county: Dutchess
+    municipality: Town of Poughkeepsie
+    muni_type: Town
+    board: Planning Board
+    adapter: civicplus_agendacenter
+    url: https://www.townofpoughkeepsie-ny.gov/AgendaCenter
+    category_filter: Planning Board
+    verified: true
+
+  - id: dc-town-wappinger-pb
+    county: Dutchess
+    municipality: Town of Wappinger
+    muni_type: Town
+    board: Planning Board (agendas, minutes, county referral letters)
+    adapter: link_list
+    url: https://townofwappingerny.gov/planning-board-meetings-minutes/
+    link_pattern: '(?i)(PB-Agenda|PB-Minutes|/ZR\d{2}-\d+)'   # skips plan sets and applications
+    verified: true
+
+  - id: dc-town-east-fishkill-pb
+    county: Dutchess
+    municipality: Town of East Fishkill
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: https://eastfishkillny.gov/?p=319
+    link_pattern: '(?i)PB-(Agenda|Minutes|Meeting-Minutes)'
+    verified: true
+
+  - id: dc-town-beekman-pb
+    county: Dutchess
+    municipality: Town of Beekman
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: https://townofbeekman.gov/?p=338
+    link_pattern: '(?i)planning board'                          # matches the link text
+    verified: true
+
   - id: sam-gov-ny-construction
     municipality: Federal (SAM.gov) — Hudson Valley
     muni_type: Federal
