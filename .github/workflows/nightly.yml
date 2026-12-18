@@ -3,7 +3,12 @@ on:
   schedule:
     - cron: "17 7 * * *"      # 07:17 UTC = 2:17 AM Eastern (standard time)
     - cron: "41 11 * * 1"     # Monday 6:41 AM Eastern: weekly digest
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Run one source only (source id from config/sources.yaml). Blank = all sources."
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -31,9 +36,12 @@ jobs:
       - run: python -m pytest -q
       - name: Collect
         if: github.event.schedule != '41 11 * * 1'
-        run: python run.py collect
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then python run.py collect --only "$ONLY"; else python run.py collect; fi
       - name: Weekly digest
-        if: github.event.schedule == '41 11 * * 1' || github.event_name == 'workflow_dispatch'
+        if: github.event.schedule == '41 11 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.only == '')
         run: python run.py digest --out digest --email
       - uses: actions/upload-artifact@v4
         if: always()

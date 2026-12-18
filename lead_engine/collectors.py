@@ -141,30 +141,82 @@ def parse_agendacenter(html: str, base_url: str, category_filter: str | None) ->
 SAM_URL = "https://api.sam.gov/opportunities/v2/search"
 
 
+# Notice types worth chasing. Award notices, J&As and surplus sales are dropped.
+SAM_OPEN_TYPES = {"solicitation", "combined synopsis/solicitation", "presolicitation",
+                  "sources sought", "special notice"}
+
+# Hudson Valley target area. A notice is local when its place of performance (or, if that
+# is blank, its title) matches a ZIP prefix or a place name below. ZIP prefixes are a first
+# cut and can include a few neighboring towns outside the six counties; the place-name list
+# also catches federal sites that post with no ZIP.
+LOCAL_ZIP3 = ("105", "109", "124", "125", "126", "127")
+LOCAL_PLACES = (
+    "newburgh", "new windsor", "stewart", "west point", "highland falls", "cornwall", "middletown",
+    "goshen", "monroe", "chester", "warwick", "port jervis", "walden", "montgomery", "maybrook",
+    "wallkill", "pine bush", "washingtonville", "poughkeepsie", "beacon", "fishkill", "wappinger",
+    "castle point", "hyde park", "rhinebeck", "red hook", "millbrook", "pawling", "dover plains",
+    "lagrangeville", "kingston", "new paltz", "saugerties", "ellenville", "highland", "marlboro",
+    "rosendale", "woodstock", "monticello", "liberty", "callicoon", "carmel", "brewster", "mahopac",
+    "cold spring", "garrison", "putnam valley", "new city", "nyack", "suffern", "spring valley",
+    "haverstraw", "stony point", "pearl river", "nanuet", "orangeburg", "montrose",
+    "orange county, ny", "ulster county", "dutchess county", "sullivan county", "putnam county",
+    "rockland county", "hudson valley",
+)
+
+
 def sam_gov(fetcher: PoliteFetcher, src: dict) -> list[DocRef]:
+    """SAM.gov opportunities API. A personal key allows about 10 calls a day, so this makes
+    at most max_pages calls per run (1,000 notices each) and filters locally."""
     key = os.environ.get("SAM_API_KEY")
     if not key:
         raise RuntimeError("SAM_API_KEY not set — skipping SAM.gov")
     today = date.today()
-    params = {
-        "api_key": key,
-        "postedFrom": (today - timedelta(days=src.get("lookback_days", 3))).strftime("%m/%d/%Y"),
-        "postedTo": today.strftime("%m/%d/%Y"),
-        "state": src.get("state", "NY"),
-        "limit": 1000,
-    }
-    if src.get("ncode"):
-        params["ncode"] = src["ncode"]
-    resp = fetcher.session.get(SAM_URL, params=params, timeout=60)
-    resp.raise_for_status()
-    return parse_sam(resp.json(), src)
+    refs: list[DocRef] = []
+    for page in range(int(src.get("max_pages", 3))):
+        params = {
+            "api_key": key,
+            "postedFrom": (today - timedelta(days=src.get("lookback_days", 30))).strftime("%m/%d/%Y"),
+            "postedTo": today.strftime("%m/%d/%Y"),
+            "state": src.get("state", "NY"),
+            "limit": 1000,
+            "offset": page * 1000,
+        }
+        resp = fetcher.session.get(SAM_URL, params=params, timeout=90)
+        resp.raise_for_status()
+        payload = resp.json()
+        refs.extend(parse_sam(payload, src))
+        if len(payload.get("opportunitiesData", [])) < 1000:
+            break
+    return refs
+
+
+def _sam_place(opp: dict) -> tuple[str, str, str]:
+    pop = opp.get("placeOfPerformance") or {}
+    city = ((pop.get("city") or {}).get("name") or "") if isinstance(pop.get("city"), dict) else str(pop.get("city") or "")
+    state = ((pop.get("state") or {}).get("code") or "") if isinstance(pop.get("state"), dict) else str(pop.get("state") or "")
+    return city, state, str(pop.get("zip") or "")
+
+
+def is_local(opp: dict) -> bool:
+    city, state, zipc = _sam_place(opp)
+    if state and state.upper() != "NY":
+        return False
+    if zipc[:3] in LOCAL_ZIP3:
+        return True
+    hay = f"{city} {opp.get('title', '')}".lower()
+    return any(p in hay for p in LOCAL_PLACES)
 
 
 def parse_sam(payload: dict, src: dict) -> list[DocRef]:
     keep_naics = set(src.get("naics", []))
+    local_only = src.get("local_only", True)
     out = []
     for opp in payload.get("opportunitiesData", []):
         if keep_naics and str(opp.get("naicsCode")) not in keep_naics:
+            continue
+        if str(opp.get("type", "")).lower() not in SAM_OPEN_TYPES:
+            continue
+        if local_only and not is_local(opp):
             continue
         posted = opp.get("postedDate")
         out.append(DocRef(

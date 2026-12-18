@@ -44,13 +44,23 @@ def test_guess_date_formats():
     assert guess_date("nothing here") is None
 
 
-def test_sam_parse_filters_naics():
+def test_sam_parse_keeps_open_local_notices_only():
+    def opp(i, title, naics="236220", typ="Solicitation", city="Newburgh", state="NY", zipc="12550"):
+        return {"noticeId": i, "title": title, "naicsCode": naics, "type": typ, "postedDate": "2026-12-15",
+                "uiLink": f"https://sam.gov/opp/{i}/view",
+                "placeOfPerformance": {"city": {"name": city}, "state": {"code": state}, "zip": zipc}}
     payload = {"opportunitiesData": [
-        {"noticeId": "a1", "title": "Main Gate Canopy", "naicsCode": "236220", "postedDate": "2026-12-15",
-         "uiLink": "https://sam.gov/opp/a1/view"},
-        {"noticeId": "b2", "title": "Office supplies", "naicsCode": "424120", "postedDate": "2026-12-15"}]}
-    refs = parse_sam(payload, {"naics": ["236220"]})
-    assert len(refs) == 1 and refs[0].doc_type == "bid" and refs[0].meeting_date == date(2026, 12, 15)
+        opp("a1", "Construct Main Gate Canopy, Stewart ANGB"),                       # keep
+        opp("b2", "Office supplies", naics="424120"),                                  # wrong NAICS
+        opp("c3", "Bldg 13 stair and roof", typ="Award Notice"),                       # already awarded
+        opp("d4", "Lighting upgrade", city="Fort Drum", zipc="13602"),                 # not local
+        opp("e5", "Electrical upgrade Bldg 18B", city="East Orange", state="NJ", zipc="07018"),  # NJ
+        {"noticeId": "f6", "title": "Repave lot, Castle Point VA", "naicsCode": "237310",
+         "type": "Combined Synopsis/Solicitation", "postedDate": "2026-12-15"},      # no POP, title match
+    ]}
+    refs = parse_sam(payload, {"naics": ["236220", "237310"]})
+    assert [r.url.split("/")[-2] for r in refs] == ["a1", "f6"]
+    assert refs[0].doc_type == "bid" and refs[0].meeting_date == date(2026, 12, 15)
 
 
 def test_scoring_ranks_target_work_above_small_and_huge():
