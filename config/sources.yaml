@@ -129,6 +129,59 @@ sources:
     link_pattern: '(?i)planning board'                          # matches the link text
     verified: true
 
+  # ── Rockland County ─────────────────────────────────────────────────────────
+  # Rockland's county reviews (GML letters) go through a sign-in portal; towns and
+  # villages post the letters and their own agendas, so coverage is town by town.
+  - id: rc-town-ramapo-pb
+    county: Rockland
+    municipality: Town of Ramapo
+    muni_type: Town
+    board: Planning Board (meeting notices list every application)
+    adapter: link_list
+    url: https://www.ramapo.gov/page/news-7.html
+    link_pattern: '(?i)planning-board-meeting'
+    verified: true
+
+  - id: rc-town-orangetown-pb
+    county: Rockland
+    municipality: Town of Orangetown
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: https://www.orangetown.com/groups/board/planning-board
+    link_pattern: '(?i)(planning-board-(agenda|minutes|decisions)|PB-Agenda|PRC-Agenda)'
+    verified: true
+
+  - id: rc-town-clarkstown-pb
+    county: Rockland
+    municipality: Town of Clarkstown
+    muni_type: Town
+    board: Planning Board
+    adapter: link_list
+    url: http://clarkstownny.iqm2.com/Citizens/Board/1023-Planning-Board
+    link_pattern: '(?i)FileOpen\.aspx'
+    verified: false                       # meeting-portal page; first run will show whether links come through
+
+  - id: rc-village-montebello-pb
+    county: Rockland
+    municipality: Village of Montebello
+    muni_type: Village
+    board: Planning Board
+    adapter: link_list
+    url: https://www.villageofmontebello.org/government/planning-board
+    link_pattern: '(?i)(pb-minutes|pb-agenda|gml)'
+    verified: false
+
+  - id: rc-village-haverstraw-pb
+    county: Rockland
+    municipality: Village of Haverstraw
+    muni_type: Village
+    board: Planning Board
+    adapter: link_list
+    url: https://villageofhaverstraw.gov/planning-board-minutes/
+    link_pattern: '(?i)(agenda|minutes)'
+    verified: true
+
   # ── County planning boards that list every referral county-wide ───────────────
   - id: uc-county-planning-board
     county: Ulster
